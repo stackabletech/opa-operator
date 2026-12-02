@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The OPA and bundle-builder containers now exit with the exit status of their process instead of
+  always `0` ([#921]).
+- An `OpaCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every OPA cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#921]).
+
+[#921]: https://github.com/stackabletech/opa-operator/pull/921
+
 ## [26.11.0] - 2026-11-20
 
 ## [26.11.0-rc1] - 2026-11-19

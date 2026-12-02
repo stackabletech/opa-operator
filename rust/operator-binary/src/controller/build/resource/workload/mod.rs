@@ -35,7 +35,7 @@ use stackable_operator::{
     memory::{BinaryMultiple, MemoryQuantity},
     product_logging::{
         self,
-        framework::{create_vector_shutdown_file_command, remove_vector_shutdown_file_command},
+        framework::manage_vector_shutdown_file_command,
         spec::{AppenderConfig, AutomaticContainerLogConfig, LogLevel},
     },
     utils::{COMMON_BASH_TRAP_FUNCTIONS, cluster_info::KubernetesClusterInfo},
@@ -671,18 +671,15 @@ fn build_opa_start_command(
     // TODO: Think about adding --shutdown-wait-period, as suggested by https://github.com/open-policy-agent/opa/issues/2764
     formatdoc! {"
         {COMMON_BASH_TRAP_FUNCTIONS}
-        {remove_vector_shutdown_file_command}
+        {manage_vector_shutdown_file_command}
         prepare_signal_handlers
         mkdir --parents \"${file_log_directory}\" || true
         containerdebug --output={STACKABLE_LOG_DIR}/containerdebug-state.json --loop &
         opa run -s -a 0.0.0.0:{bind_port} -c {CONFIG_DIR}/{config_file} -l {opa_log_level} --shutdown-grace-period {shutdown_grace_period_s} --disable-telemetry {tls_flags} {extra_cli_args} {logging_redirects} &
         wait_for_termination $!
-        {create_vector_shutdown_file_command}
         ",
-        remove_vector_shutdown_file_command =
-            remove_vector_shutdown_file_command(STACKABLE_LOG_DIR),
-        create_vector_shutdown_file_command =
-            create_vector_shutdown_file_command(STACKABLE_LOG_DIR),
+        manage_vector_shutdown_file_command =
+            manage_vector_shutdown_file_command(STACKABLE_LOG_DIR),
         file_log_directory = FILE_LOG_DIRECTORY.as_ref(),
         shutdown_grace_period_s = merged_config.graceful_shutdown_timeout.unwrap_or(DEFAULT_SERVER_GRACEFUL_SHUTDOWN_TIMEOUT).as_secs(),
         opa_log_level = [console_log_level, file_log_level].iter().min().unwrap_or(&LogLevel::INFO).to_opa_literal(),
