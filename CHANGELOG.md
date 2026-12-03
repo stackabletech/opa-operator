@@ -4,10 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Bump `stackable-operator` to 0.123.0 ([#921]).
+
 ### Fixed
 
-- The OPA and bundle-builder containers now exit with the exit status of their process instead of
-  always `0` ([#921]).
+- Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
+  the operator into an endless reconciliation loop ([#921]).
+- The OPA and bundle-builder containers now report the exit status of their process. Previously the
+  status was discarded and the containers always exited `0`, so a crashed OPA was reported to
+  Kubernetes as a clean exit ([#921]).
 - An `OpaCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
   crashes the operator. Resolving the product image panicked when it truncated the version label
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
