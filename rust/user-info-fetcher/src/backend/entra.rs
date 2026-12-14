@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::{
     UserInfo, UserInfoRequest, http_error,
-    utils::{self, http::send_json_request},
+    utils::{self, http::send_json_request, url::UrlExt as _},
 };
 
 #[derive(Snafu, Debug)]
@@ -44,6 +44,20 @@ pub enum Error {
         endpoint: String,
     },
 
+    #[snafu(display("failed to construct the Graph URL for user {user:?}"))]
+    ConstructUserUrl {
+        source: crate::utils::url::UrlError,
+        user: String,
+    },
+
+    #[snafu(display(
+        "failed to construct the Graph groups URL for user id {user_id:?} returned by Entra"
+    ))]
+    ConstructUserGroupsUrl {
+        source: crate::utils::url::UrlError,
+        user_id: String,
+    },
+
     #[snafu(display("failed to construct HTTP client"))]
     ConstructHttpClient { source: reqwest::Error },
 
@@ -71,6 +85,18 @@ impl http_error::Error for Error {
             Self::UserNotFoundById { .. } => StatusCode::NOT_FOUND,
             Self::RequestUserGroups { .. } => StatusCode::BAD_GATEWAY,
             Self::BuildEntraEndpointFailed { .. } => StatusCode::BAD_REQUEST,
+            Self::ConstructUserUrl {
+                source: crate::utils::url::UrlError::InvalidSegments { .. },
+                ..
+            } => StatusCode::BAD_REQUEST,
+            Self::ConstructUserUrl { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+            // The groups URL is built from the user id in Graph's own response, so an id that
+            // cannot be a path segment is a fault of the backend and not of the caller.
+            Self::ConstructUserGroupsUrl {
+                source: crate::utils::url::UrlError::InvalidSegments { .. },
+                ..
+            } => StatusCode::BAD_GATEWAY,
+            Self::ConstructUserGroupsUrl { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::ConstructHttpClient { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::ConfigureTls { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::ReadClientId { .. } => StatusCode::SERVICE_UNAVAILABLE,
@@ -203,7 +229,7 @@ impl ResolvedEntraBackend {
                 let user_id = &req.id;
                 send_json_request::<UserMetadata>(
                     self.http_client
-                        .get(entra_backend.user_info(user_id))
+                        .get(entra_backend.user_info(user_id)?)
                         .bearer_auth(&authn.access_token),
                 )
                 .await
@@ -215,7 +241,7 @@ impl ResolvedEntraBackend {
                 let username = &req.username;
                 send_json_request::<UserMetadata>(
                     self.http_client
-                        .get(entra_backend.user_info(username))
+                        .get(entra_backend.user_info(username)?)
                         .bearer_auth(&authn.access_token),
                 )
                 .await
@@ -226,7 +252,7 @@ impl ResolvedEntraBackend {
         };
 
         let mut groups = Vec::new();
-        let mut next_url = Some(entra_backend.group_info(&user_info.id));
+        let mut next_url = Some(entra_backend.group_info(&user_info.id)?);
         let mut pages_remaining = MAX_GROUP_PAGES;
 
         while let Some(url) = next_url {
@@ -309,22 +335,24 @@ impl EntraBackend {
     }
 
     // Works both with id/oid and userPrincipalName
-    pub fn user_info(&self, user: &str) -> Url {
-        let mut user_info_url = self.user_info_endpoint_url.clone();
-        user_info_url.set_path(&format!("/v1.0/users/{user}"));
-        user_info_url
+    pub fn user_info(&self, user: &str) -> Result<Url, Error> {
+        self.user_info_endpoint_url
+            .join_safe(&["v1.0", "users", user])
+            .context(ConstructUserUrlSnafu { user })
     }
 
     /// Requests the first page of the user's directory memberships.
     ///
     /// `memberOf` returns every directory object the user belongs to: groups as well as directory
     /// roles and administrative units.
-    pub fn group_info(&self, user: &str) -> Url {
-        let mut user_info_url = self.user_info_endpoint_url.clone();
-        user_info_url.set_path(&format!("/v1.0/users/{user}/memberOf"));
+    pub fn group_info(&self, user_id: &str) -> Result<Url, Error> {
+        let mut group_info_url = self
+            .user_info_endpoint_url
+            .join_safe(&["v1.0", "users", user_id, "memberOf"])
+            .context(ConstructUserGroupsUrlSnafu { user_id })?;
         // 999 is the largest page size Graph accepts, and keeps the number of round-trips down.
-        user_info_url.set_query(Some("$select=displayName&$top=999"));
-        user_info_url
+        group_info_url.set_query(Some("$select=displayName&$top=999"));
+        Ok(group_info_url)
     }
 
     /// Rebases an `@odata.nextLink` onto the configured user info endpoint.

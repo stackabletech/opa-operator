@@ -8,7 +8,7 @@ use stackable_operator::crd::authentication::oidc;
 
 use crate::{
     UserInfo, UserInfoRequest, http_error,
-    utils::{self, http::send_json_request},
+    utils::{self, http::send_json_request, url::UrlExt as _},
 };
 
 #[derive(Snafu, Debug)]
@@ -44,7 +44,21 @@ pub enum Error {
     ParseOidcEndpointUrl { source: oidc::v1alpha1::Error },
 
     #[snafu(display("failed to construct OIDC endpoint path"))]
-    ConstructOidcEndpointPath { source: url::ParseError },
+    ConstructOidcEndpointPath { source: crate::utils::url::UrlError },
+
+    #[snafu(display("failed to construct the Keycloak URL for user id {user_id:?}"))]
+    ConstructUserUrl {
+        source: crate::utils::url::UrlError,
+        user_id: String,
+    },
+
+    #[snafu(display(
+        "failed to construct the Keycloak groups URL for user id {user_id:?} returned by Keycloak"
+    ))]
+    ConstructUserGroupsUrl {
+        source: crate::utils::url::UrlError,
+        user_id: String,
+    },
 
     #[snafu(display("failed to construct HTTP client"))]
     ConstructHttpClient { source: reqwest::Error },
@@ -76,6 +90,18 @@ impl http_error::Error for Error {
             Self::RequestUserGroups { .. } => StatusCode::BAD_GATEWAY,
             Self::ParseOidcEndpointUrl { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::ConstructOidcEndpointPath { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::ConstructUserUrl {
+                source: crate::utils::url::UrlError::InvalidSegments { .. },
+                ..
+            } => StatusCode::BAD_REQUEST,
+            Self::ConstructUserUrl { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+            // The groups URL is built from the user id in Keycloak's own response, so an id that
+            // cannot be a path segment is a fault of the backend and not of the caller.
+            Self::ConstructUserGroupsUrl {
+                source: crate::utils::url::UrlError::InvalidSegments { .. },
+                ..
+            } => StatusCode::BAD_GATEWAY,
+            Self::ConstructUserGroupsUrl { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::ConstructHttpClient { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::ConfigureTls { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::ReadClientId { .. } => StatusCode::SERVICE_UNAVAILABLE,
@@ -185,36 +211,33 @@ impl ResolvedKeycloakBackend {
         let keycloak_url = wrapping_auth_provider
             .endpoint_url()
             .context(ParseOidcEndpointUrlSnafu)?;
+        let token_url = keycloak_url
+            .join_safe(&["realms", admin_realm, "protocol", "openid-connect", "token"])
+            .context(ConstructOidcEndpointPathSnafu)?;
 
         let authn = send_json_request::<OAuthResponse>(
             self.http_client
-                .post(
-                    keycloak_url
-                        .join(&format!(
-                            "realms/{admin_realm}/protocol/openid-connect/token"
-                        ))
-                        .context(ConstructOidcEndpointPathSnafu)?,
-                )
+                .post(token_url)
                 .basic_auth(&self.client_id, Some(&self.client_secret))
                 .form(&[("grant_type", "client_credentials")]),
         )
         .await
         .context(AccessTokenSnafu)?;
 
-        let users_base_url = keycloak_url
-            .join(&format!("admin/realms/{user_realm}/users/"))
+        let users_url = keycloak_url
+            .join_safe(&["admin", "realms", user_realm, "users"])
             .context(ConstructOidcEndpointPathSnafu)?;
 
         let user_info = match req {
             UserInfoRequest::UserInfoRequestById(req) => {
                 let user_id = req.id.clone();
+                let user_url = users_url
+                    .join_safe(&[&user_id])
+                    .context(ConstructUserUrlSnafu { user_id: &user_id })?;
+
                 send_json_request::<UserMetadata>(
                     self.http_client
-                        .get(
-                            users_base_url
-                                .join(&req.id)
-                                .context(ConstructOidcEndpointPathSnafu)?,
-                        )
+                        .get(user_url)
                         .bearer_auth(&authn.access_token),
                 )
                 .await
@@ -222,13 +245,11 @@ impl ResolvedKeycloakBackend {
             }
             UserInfoRequest::UserInfoRequestByName(req) => {
                 let username = &req.username;
-                let users_url = users_base_url
-                    .join(&format!("?username={username}&exact=true"))
-                    .context(ConstructOidcEndpointPathSnafu)?;
 
                 let users = send_json_request::<Vec<UserMetadata>>(
                     self.http_client
-                        .get(users_url)
+                        .get(users_url.clone())
+                        .query(&[("username", username.as_str()), ("exact", "true")])
                         .bearer_auth(&authn.access_token),
                 )
                 .await
@@ -245,13 +266,14 @@ impl ResolvedKeycloakBackend {
             }
         };
 
+        let user_id = &user_info.id;
+        let groups_url = users_url
+            .join_safe(&[user_id, "groups"])
+            .context(ConstructUserGroupsUrlSnafu { user_id })?;
+
         let groups = send_json_request::<Vec<GroupMembership>>(
             self.http_client
-                .get(
-                    users_base_url
-                        .join(&format!("{}/groups", user_info.id))
-                        .context(ConstructOidcEndpointPathSnafu)?,
-                )
+                .get(groups_url)
                 .bearer_auth(&authn.access_token),
         )
         .await
