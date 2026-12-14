@@ -290,3 +290,247 @@ impl ResolvedKeycloakBackend {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr as _;
+
+    use stackable_operator::{
+        commons::{networking::HostName, tls_verification::TlsClientDetails},
+        v2::types::kubernetes::SecretName,
+    };
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    use super::*;
+    use crate::{
+        UserInfoRequestById, UserInfoRequestByName,
+        backend::test_mocks::{
+            HOSTILE_PATH_USERS, HOSTILE_USERS, assert_looked_up_below, received_lookups,
+        },
+    };
+
+    const ADMIN_REALM: &str = "master";
+    const USER_REALM: &str = "my-realm";
+    const USER_ID: &str = "8765-4321-8765-4321";
+
+    /// Builds a backend pointing at `mock_server`, bypassing [`ResolvedKeycloakBackend::resolve`] so
+    /// that no credentials have to be read from disk.
+    fn backend_for(mock_server: &MockServer) -> ResolvedKeycloakBackend {
+        ResolvedKeycloakBackend {
+            config: v1alpha2::KeycloakBackend {
+                hostname: HostName::from_str(&mock_server.address().ip().to_string()).unwrap(),
+                port: Some(mock_server.address().port()),
+                root_path: "/".to_owned(),
+                tls: TlsClientDetails { tls: None },
+                client_credentials_secret: SecretName::from_str("keycloak-credentials").unwrap(),
+                admin_realm: ADMIN_REALM.to_owned(),
+                user_realm: USER_REALM.to_owned(),
+            },
+            client_id: "client-id".to_owned(),
+            client_secret: "client-secret".to_owned(),
+            http_client: reqwest::Client::new(),
+        }
+    }
+
+    /// Mounts Keycloak's token endpoint, see [`crate::backend::test_mocks::mock_token`].
+    async fn mock_token(
+        mock_server: &MockServer,
+        expires_in: Option<u64>,
+        expected_calls: Option<u64>,
+    ) {
+        crate::backend::test_mocks::mock_token(
+            mock_server,
+            format!("/realms/{ADMIN_REALM}/protocol/openid-connect/token"),
+            expires_in,
+            expected_calls,
+        )
+        .await;
+    }
+
+    async fn get_user_info_by_id(
+        backend: &ResolvedKeycloakBackend,
+        id: &str,
+    ) -> Result<UserInfo, super::Error> {
+        backend
+            .get_user_info(&UserInfoRequest::UserInfoRequestById(UserInfoRequestById {
+                id: id.to_owned(),
+            }))
+            .await
+    }
+
+    async fn get_user_info_by_name(
+        backend: &ResolvedKeycloakBackend,
+        username: &str,
+    ) -> Result<UserInfo, super::Error> {
+        backend
+            .get_user_info(&UserInfoRequest::UserInfoRequestByName(
+                UserInfoRequestByName {
+                    username: username.to_owned(),
+                },
+            ))
+            .await
+    }
+
+    /// A request-supplied id stays one segment under `users/`.
+    /// An absolute URL must never replace the host.
+    /// And `../` is also not allowed to point the admin token at another endpoint.
+    #[tokio::test]
+    async fn keycloak_keeps_a_hostile_id_inside_the_users_endpoint() {
+        for &user_id in HOSTILE_PATH_USERS {
+            let mock_server = MockServer::start().await;
+            mock_token(&mock_server, Some(3600), Some(1)).await;
+            Mock::given(method("GET"))
+                .respond_with(ResponseTemplate::new(404))
+                .mount(&mock_server)
+                .await;
+
+            let error = get_user_info_by_id(&backend_for(&mock_server), user_id)
+                .await
+                .expect_err("Keycloak does not have the user");
+
+            assert!(
+                matches!(error, Error::UserNotFoundById { .. }),
+                "for {user_id:?} got {error}"
+            );
+            let users_path = format!("/admin/realms/{USER_REALM}/users/");
+            assert_looked_up_below(&mock_server, &users_path, user_id).await;
+        }
+    }
+
+    /// A request-supplied username stays the value of the `username` query parameter, so it cannot
+    /// switch off the exact match or add parameters.
+    #[tokio::test]
+    async fn keycloak_keeps_a_hostile_username_inside_its_query_parameter() {
+        for &username in HOSTILE_USERS {
+            let mock_server = MockServer::start().await;
+            mock_token(&mock_server, Some(3600), Some(1)).await;
+            Mock::given(method("GET"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+                .mount(&mock_server)
+                .await;
+
+            let error = get_user_info_by_name(&backend_for(&mock_server), username)
+                .await
+                .expect_err("Keycloak does not have the user");
+
+            assert!(
+                matches!(error, Error::UserNotFoundByName { .. }),
+                "for {username:?} got {error}"
+            );
+            let lookups = received_lookups(&mock_server).await;
+            let [lookup] = lookups.as_slice() else {
+                panic!("{username:?} was not looked up exactly once: {lookups:?}");
+            };
+            let query: Vec<(String, String)> = lookup.url.query_pairs().into_owned().collect();
+            assert_eq!(
+                lookup.url.path(),
+                format!("/admin/realms/{USER_REALM}/users"),
+                "{username:?}"
+            );
+            assert_eq!(
+                query,
+                [
+                    ("username".to_owned(), username.to_owned()),
+                    ("exact".to_owned(), "true".to_owned()),
+                ],
+                "{username:?}"
+            );
+        }
+    }
+
+    /// An empty, `.` or `..` id would be dropped from the path, turning the lookup of one user into a
+    /// listing of all of them, and a line break would be stripped, looking up another user.
+    #[tokio::test]
+    async fn keycloak_rejects_an_id_that_cannot_be_a_path_segment() {
+        for user_id in ["", ".", "..", "ad\nmin"] {
+            let mock_server = MockServer::start().await;
+            mock_token(&mock_server, Some(3600), Some(1)).await;
+
+            let error = get_user_info_by_id(&backend_for(&mock_server), user_id)
+                .await
+                .expect_err("the id is rejected before Keycloak is asked");
+
+            assert!(
+                matches!(error, Error::ConstructUserUrl { .. }),
+                "for {user_id:?} got {error}"
+            );
+            assert_eq!(
+                http_error::Error::status_code(&error),
+                StatusCode::BAD_REQUEST
+            );
+            assert!(received_lookups(&mock_server).await.is_empty());
+        }
+    }
+
+    /// The groups are requested for the id in Keycloak's own answer, so an id that cannot be a path
+    /// segment is a fault of the backend and must not be reported as a bad request of the caller.
+    #[tokio::test]
+    async fn keycloak_reports_an_unusable_id_in_its_own_answer_as_a_backend_fault() {
+        let mock_server = MockServer::start().await;
+        mock_token(&mock_server, Some(3600), Some(1)).await;
+        Mock::given(method("GET"))
+            .and(path(format!("/admin/realms/{USER_REALM}/users/{USER_ID}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "",
+                "username": "alice",
+            })))
+            .mount(&mock_server)
+            .await;
+
+        let error = get_user_info_by_id(&backend_for(&mock_server), USER_ID)
+            .await
+            .expect_err("the groups of a user without an id cannot be requested");
+
+        assert!(
+            matches!(error, Error::ConstructUserGroupsUrl { .. }),
+            "{error}"
+        );
+        assert_eq!(
+            http_error::Error::status_code(&error),
+            StatusCode::BAD_GATEWAY
+        );
+    }
+
+    /// A root path without a trailing slash is kept, so a Keycloak under `/auth` is asked at
+    /// `/auth/realms/...`.
+    #[tokio::test]
+    async fn keycloak_keeps_the_root_path() {
+        let mock_server = MockServer::start().await;
+        crate::backend::test_mocks::mock_token(
+            &mock_server,
+            format!("/auth/realms/{ADMIN_REALM}/protocol/openid-connect/token"),
+            Some(3600),
+            Some(1),
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/auth/admin/realms/{USER_REALM}/users/{USER_ID}"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": USER_ID,
+                "username": "alice",
+            })))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/auth/admin/realms/{USER_REALM}/users/{USER_ID}/groups"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        let mut backend = backend_for(&mock_server);
+        backend.config.root_path = "/auth".to_owned();
+
+        get_user_info_by_id(&backend, USER_ID)
+            .await
+            .expect("Keycloak is reached under its root path");
+    }
+}

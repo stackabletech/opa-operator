@@ -383,7 +383,10 @@ mod tests {
     };
 
     use super::*;
-    use crate::UserInfoRequestById;
+    use crate::{
+        UserInfoRequestById,
+        backend::test_mocks::{HOSTILE_PATH_USERS, assert_looked_up_below, received_lookups},
+    };
 
     const TENANT_ID: &str = "1234-5678-1234-5678";
     const USER_ID: &str = "8765-4321-8765-4321";
@@ -408,16 +411,25 @@ mod tests {
         }
     }
 
+    /// Mounts Entra's token endpoint, see [`crate::backend::test_mocks::mock_token`].
+    async fn mock_token(
+        mock_server: &MockServer,
+        expires_in: Option<u64>,
+        expected_calls: Option<u64>,
+    ) {
+        crate::backend::test_mocks::mock_token(
+            mock_server,
+            format!("/{TENANT_ID}/oauth2/v2.0/token"),
+            expires_in,
+            expected_calls,
+        )
+        .await;
+    }
+
     /// Mocks the OAuth2 token and user metadata endpoints, which every `get_user_info` call hits
     /// before it gets to the group memberships we actually care about.
     async fn mock_token_and_user(mock_server: &MockServer) {
-        Mock::given(method("POST"))
-            .and(path(format!("/{TENANT_ID}/oauth2/v2.0/token")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "access_token": "access-token",
-            })))
-            .mount(mock_server)
-            .await;
+        mock_token(mock_server, None, None).await;
 
         Mock::given(method("GET"))
             .and(path(format!("/v1.0/users/{USER_ID}")))
@@ -429,13 +441,101 @@ mod tests {
             .await;
     }
 
-    async fn get_user_info_by_id(backend: &ResolvedEntraBackend) -> UserInfo {
+    /// Mounts the token endpoint plus an answer of `404` to every lookup.
+    async fn mock_token_and_no_users(mock_server: &MockServer) {
+        mock_token(mock_server, Some(3600), Some(1)).await;
+
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(mock_server)
+            .await;
+    }
+
+    async fn get_user_info_by_id(
+        backend: &ResolvedEntraBackend,
+        id: &str,
+    ) -> Result<UserInfo, Error> {
         backend
             .get_user_info(&UserInfoRequest::UserInfoRequestById(UserInfoRequestById {
-                id: USER_ID.to_owned(),
+                id: id.to_owned(),
             }))
             .await
-            .unwrap()
+    }
+
+    /// A request-supplied id stays one segment under `/v1.0/users/`, so `../` cannot reach another
+    /// Graph endpoint with the access token. A username needs no test of its own: Graph addresses
+    /// the user by id or by principal name in that very same segment.
+    #[tokio::test]
+    async fn entra_keeps_a_hostile_id_inside_the_users_endpoint() {
+        for &user_id in HOSTILE_PATH_USERS {
+            let mock_server = MockServer::start().await;
+            mock_token_and_no_users(&mock_server).await;
+
+            let error = get_user_info_by_id(&backend_for(&mock_server), user_id)
+                .await
+                .expect_err("Entra does not have the user");
+
+            assert!(
+                matches!(error, Error::UserNotFoundById { .. }),
+                "for {user_id:?} got {error}"
+            );
+            assert_looked_up_below(&mock_server, "/v1.0/users/", user_id).await;
+        }
+    }
+
+    /// An empty, `.` or `..` user would be dropped from the path, turning the lookup of one user
+    /// into a listing of all of them, and a line break would be stripped, looking up another user.
+    #[tokio::test]
+    async fn entra_rejects_a_user_that_cannot_be_a_path_segment() {
+        for username in ["", ".", "..", "ad\nmin"] {
+            let mock_server = MockServer::start().await;
+            mock_token(&mock_server, Some(3600), Some(1)).await;
+
+            let error = get_user_info_by_id(&backend_for(&mock_server), username)
+                .await
+                .expect_err("the user is rejected before Entra is asked");
+
+            assert!(
+                matches!(error, Error::ConstructUserUrl { .. }),
+                "for {username:?} got {error}"
+            );
+            assert_eq!(
+                http_error::Error::status_code(&error),
+                StatusCode::BAD_REQUEST
+            );
+            assert!(received_lookups(&mock_server).await.is_empty());
+        }
+    }
+
+    /// The group memberships are requested for the id in Graph's own answer, so an id that cannot be
+    /// a path segment is a fault of the backend and must not be reported as a bad request of the
+    /// caller.
+    #[tokio::test]
+    async fn entra_reports_an_unusable_id_in_its_own_answer_as_a_backend_fault() {
+        let mock_server = MockServer::start().await;
+        mock_token(&mock_server, Some(3600), Some(1)).await;
+
+        Mock::given(method("GET"))
+            .and(path(format!("/v1.0/users/{USER_ID}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "",
+                "userPrincipalName": "alice@example.com",
+            })))
+            .mount(&mock_server)
+            .await;
+
+        let error = get_user_info_by_id(&backend_for(&mock_server), USER_ID)
+            .await
+            .expect_err("the group memberships of a user without an id cannot be requested");
+
+        assert!(
+            matches!(error, Error::ConstructUserGroupsUrl { .. }),
+            "{error}"
+        );
+        assert_eq!(
+            http_error::Error::status_code(&error),
+            StatusCode::BAD_GATEWAY
+        );
     }
 
     #[tokio::test]
@@ -473,7 +573,9 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let user_info = get_user_info_by_id(&backend_for(&mock_server)).await;
+        let user_info = get_user_info_by_id(&backend_for(&mock_server), USER_ID)
+            .await
+            .expect("user must exist");
 
         assert_eq!(user_info.groups, vec!["group-1", "group-2", "group-3"]);
     }
@@ -507,7 +609,9 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let user_info = get_user_info_by_id(&backend_for(&mock_server)).await;
+        let user_info = get_user_info_by_id(&backend_for(&mock_server), USER_ID)
+            .await
+            .expect("user must exist");
 
         // One group per page, stopping once the cap is hit instead of looping forever.
         assert_eq!(user_info.groups.len(), MAX_GROUP_PAGES);
@@ -535,11 +639,11 @@ mod tests {
             .unwrap()
         );
         assert_eq!(
-            entra.user_info(user),
+            entra.user_info(user).expect("user must be valid"),
             Url::parse(&format!("https://graph.microsoft.com/v1.0/users/{user}")).unwrap()
         );
         assert_eq!(
-            entra.group_info(user),
+            entra.group_info(user).expect("user must be valid"),
             Url::parse(&format!(
                 "https://graph.microsoft.com/v1.0/users/{user}/memberOf?$select=displayName&$top=999"
             ))
@@ -575,11 +679,11 @@ mod tests {
             .unwrap()
         );
         assert_eq!(
-            entra.user_info(user),
+            entra.user_info(user).expect("user must be valid"),
             Url::parse(&format!("http://graph.mock.com:8080/v1.0/users/{user}")).unwrap()
         );
         assert_eq!(
-            entra.group_info(user),
+            entra.group_info(user).expect("user must be valid"),
             Url::parse(&format!(
                 "http://graph.mock.com:8080/v1.0/users/{user}/memberOf?$select=displayName&$top=999"
             ))
