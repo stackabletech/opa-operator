@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [26.7.1] - 2026-12-16
+
 ### Fixed
 
 - The user-info-fetcher Entra backend now encodes the user id and the username as a single URL path
