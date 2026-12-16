@@ -1,1 +1,1 @@
-Installed opa=26.7.0 operator
+Installed opa=26.7.1 operator
