@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#914]).
+
+[#914]: https://github.com/stackabletech/opa-operator/pull/914
+
 ## [26.7.1] - 2026-12-16
 
 ### Fixed
@@ -21,8 +27,141 @@ All notable changes to this project will be documented in this file.
   requests, so a Keycloak served below a sub-path, like `/auth`, can now be reached ([#923]).
   Backport of [#909].
 
-[#909]: https://github.com/stackabletech/opa-operator/pull/909
 [#923]: https://github.com/stackabletech/opa-operator/pull/923
+
+## [26.11.0] - 2026-11-20
+
+## [26.11.0-rc1] - 2026-11-19
+
+### Added
+
+- Support floating tags for product images via the new `spec.image.stackableVersionPolicy` field
+  ([#891]).
+- Add an initial version of resource-info-fetcher, which is similar to user-info-fetcher,
+  but allows to fetch additional metadata about resource information from a data catalog.
+  For now only DataHub is supported.
+  Also, a rego-rule library has been added to make it easier to call resource-info-fetcher from within OPA.
+  The API (especially the response) might change in the future once more data catalogs are supported ([#863]).
+- Allow specifying the maximum number of cached entries in the user-info-fetcher, defaulting to `10000`.
+  The cache was previously unbounded, which a caller could exploit to exhaust the memory limit of
+  the sidecar, as cache keys are built from caller-supplied parameters. Entries beyond the limit are now
+  evicted least-recently-used first ([#863]).
+- The `servers` role can now run as a `Deployment` instead of a `DaemonSet`, selected via
+  `spec.servers.roleConfig.workloadKind` ([#873]).
+- A `PodDisruptionBudget` is now written out for the `servers` role when it runs as a `Deployment`,
+  with `maxUnavailable: 1`. Configurable via `spec.servers.roleConfig.podDisruptionBudget` ([#873]).
+- Add `/ready` endpoint to the operator Deployment, which reports the CRD installation status ([#894]).
+- The logs of the `containerdebug` process are now collected by the Vector agent and forwarded to
+  the Vector aggregator ([#912]).
+
+### Changed
+
+- OPA Pods now default to a soft anti-affinity that spreads them across nodes. This is a no-op for a
+  `DaemonSet`, which already runs one Pod per node, but keeps a `Deployment`'s replicas from being deployed together ([#873]).
+  evicted least-recently-used first ([#863]).
+- BREAKING: `spec.image.stackableVersion` must now be a full, valid semver version, e.g. `26.7.1`.
+  Abbreviated values such as `26.7` are no longer accepted ([#891]).
+- BREAKING: `spec.image.pullPolicy` now defaults to `IfNotPresent` for non-floating tags instead of
+  always defaulting to `Always` ([#891]).
+- Internal operator refactoring: introduce a build() step in the reconciler that
+  assembles all relevant Kubernetes resources before anything is applied ([#852]).
+- Bump `stackable-operator` to 0.121.0 ([#867], [#880], [#891], [#894], [#904]).
+- The RBAC ServiceAccount and RoleBinding are now built with the operator-rs `v2::rbac`
+  functions and carry the full set of recommended labels ([#861]).
+- All product containers now run with `securityContext.runAsNonRoot` set to `true` to improve security ([#871]).
+- The user-info-fetcher Keycloak and Entra backends now cache their OAuth2 access token for the
+  lifetime the identity provider reports, instead of minting a new one for every user lookup. This
+  removes one round trip per lookup. If the provider rejects the cached token before it expires, it is
+  re-minted and the lookup is retried once ([#863]).
+- Environment variable overrides (`envOverrides`) are now applied after all environment
+  variables set by the operator. In particular, `CONTAINERDEBUG_LOG_DIRECTORY` can now be
+  overridden, whereas previously the operator's value always took precedence ([#880]).
+- BREAKING: The `userinfo` and `resourceinfo` rego rule libraries now only return a value when the
+  fetcher answers `200 OK`, and pass an explicit 5 second timeout. Previously the body of an error
+  response was returned to the policy as if it were user/resource information, so a rule defaulting a
+  missing field (`object.get(user, "groups", [])` and the like) read a failed lookup as "this user is
+  in no groups" and allowed what it should have denied. Such a lookup is now undefined instead. Rules
+  must require a positive signal to deny on a failed lookup; where the product's OPA client allows
+  it, also set `strict-builtin-errors=true` on the decision query so that a failed lookup fails the
+  whole decision ([#880]).
+- BREAKING: The volume holding the user-info-fetcher credentials is now called
+  `user-info-fetcher-credentials` instead of `credentials`, so that it does not collide with the
+  resource-info-fetcher's. A `podOverrides` patching that volume or its volume mount by name must be
+  adjusted, otherwise it silently stops applying ([#863]).
+- The user-info-fetcher now logs a failed lookup once, where the backend was queried, instead of once
+  per response it is rendered into, and logs a request it rejects as the caller's fault (an unknown
+  user) at `debug` rather than `warn`. Any caller could previously fill the log with `warn` lines by
+  asking about users that do not exist ([#863]).
+- BREAKING: Remove the `app.kubernetes.io/component` and `app.kubernetes.io/role-group` labels
+  from the resources they don't apply to (previously set to `none` or a placeholder value):
+  the role-level Service (`<cluster>-server`) and the discovery ConfigMap lose
+  `app.kubernetes.io/role-group`, and the RBAC ServiceAccount and RoleBinding lose both labels (previously `none`). Anything selecting on these label values must be adjusted. All resources can be updated in place; no manual
+  deletion is required ([#880]).
+- The operator now watches all resources that it creates and early-exits the reconcile action when the
+  cluster is marked for deletion ([#882]).
+- Make operations infallible where dependent on static inputs ([#886], [#889]).
+- Support Vector 0.58.0 ([#899], [#905], [#906]).
+- test: Bump opa latest to 1.20.2, removed 1.12.3 ([#901]).
+- Update docs to version 1.20.2 ([#903]).
+- All pods now set `securityContext.seccompProfile.type` to `RuntimeDefault` ([#904]).
+- Replace the unmaintained `serde_yaml` with `yaml_serde` ([#904]).
+- The operator Deployment runs with a restricted security context and a read-only root filesystem, so it can be deployed into namespaces that enforce the `restricted` Pod Security Standard ([#908]).
+
+### Fixed
+
+- The file logs of the user-info-fetcher and resource-info-fetcher sidecars are now collected by the
+  Vector agent. Both sidecars log below `/stackable/log`, but did not mount the shared `log` volume,
+  so their logs were unreachable for Vector and not accounted for in the volume's size limit ([#863]).
+- Both info-fetchers now re-read their credential from the mounted Secret when
+  the backend rejects it, and retry the request once with the new value ([#863]).
+- The user-info-fetcher Keycloak and Entra backends now only report a `404` from
+  the identity provider as a missing user ([#863]).
+- A failed user lookup is now cached for a few seconds, as a failed resource
+  lookup already was ([#863]).
+- Fix a longstanding problem of including empty `categories`, `shortNames` and `additionalPrinterColumns` in the CRDs,
+  which could cause problems with GitOps tools (e.g. ArgoCD) reporting a diff in the custom resources.
+  See [our internal issue](https://github.com/stackabletech/hdfs-operator/issues/626) and [the fix](https://github.com/kube-rs/kube/pull/2042) for details ([#871]).
+- The reconciler now applies resources and derives the cluster status in discrete
+  apply and update_status steps for the `opa_controller` ([#872]).
+- The user-info-fetcher Entra backend now encodes the user id and the username as a single URL path
+  segment. An empty, `.` or `..` id or username, or one containing a line break, is rejected with
+  `400` ([#909]).
+- The user-info-fetcher Keycloak backend now encodes the user id as a single URL path segment, and
+  sends the username as a query parameter instead of appending it to the URL as text, so that a
+  username can no longer add or override search parameters. An empty, `.` or `..` id, or one
+  containing a line break, is rejected with `400` ([#909]).
+- The user-info-fetcher Keycloak backend no longer drops a configured `rootPath` from the URLs it
+  requests, so a Keycloak served below a sub-path, like `/auth`, can now be reached ([#909]).
+- The `containerdebug` process writes its log file again. The operator set
+  `CONTAINERDEBUG_LOG_DIRECTORY` on the OPA container, which containerdebug stopped reading in its
+  version 0.2.0 when it moved to `stackable-telemetry`; the directory is now set via
+  `FILE_LOG_DIRECTORY`, with an hourly rotation that keeps at most two files ([#912]).
+- The `tracing-rs` transform of the Vector agent no longer discards log events. A message which is
+  not a string is kept among the other fields, a `fields` object which is not an object falls back
+  to the raw line, and a missing timestamp is recorded as an error ([#912]).
+
+[#852]: https://github.com/stackabletech/opa-operator/pull/852
+[#861]: https://github.com/stackabletech/opa-operator/pull/861
+[#863]: https://github.com/stackabletech/opa-operator/pull/863
+[#867]: https://github.com/stackabletech/opa-operator/pull/867
+[#871]: https://github.com/stackabletech/opa-operator/pull/871
+[#872]: https://github.com/stackabletech/opa-operator/pull/872
+[#873]: https://github.com/stackabletech/opa-operator/pull/873
+[#880]: https://github.com/stackabletech/opa-operator/pull/880
+[#882]: https://github.com/stackabletech/opa-operator/pull/882
+[#886]: https://github.com/stackabletech/opa-operator/pull/886
+[#889]: https://github.com/stackabletech/opa-operator/pull/889
+[#891]: https://github.com/stackabletech/opa-operator/pull/891
+[#894]: https://github.com/stackabletech/opa-operator/pull/894
+[#899]: https://github.com/stackabletech/opa-operator/pull/899
+[#901]: https://github.com/stackabletech/opa-operator/pull/901
+[#903]: https://github.com/stackabletech/opa-operator/pull/903
+[#904]: https://github.com/stackabletech/opa-operator/pull/904
+[#905]: https://github.com/stackabletech/opa-operator/pull/905
+[#906]: https://github.com/stackabletech/opa-operator/pull/906
+[#908]: https://github.com/stackabletech/opa-operator/pull/908
+[#909]: https://github.com/stackabletech/opa-operator/pull/909
+[#912]: https://github.com/stackabletech/opa-operator/pull/912
 
 ## [26.7.0] - 2026-07-21
 
