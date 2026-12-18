@@ -7,8 +7,37 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#914]).
+- Add `status.observedGeneration` to the status of the OpaCluster. It is the
+  `metadata.generation` which was last reconciled successfully. If it is lower than the current
+  one, then the current spec is not applied ([#926]).
+- Add `status.reconciledByOperatorVersion` to the status of the OpaCluster. It is the version of
+  the operator which last reconciled the cluster successfully, so it shows whether the cluster
+  was reconciled after an operator upgrade ([#926]).
+
+### Changed
+
+- Bump `stackable-operator` to 0.123.0 ([#921]).
+
+### Fixed
+
+- Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
+  the operator into an endless reconciliation loop ([#921]).
+- The OPA and bundle-builder containers now report the exit status of their process. Previously the
+  status was discarded and the containers always exited `0`, so a crashed OPA was reported to
+  Kubernetes as a clean exit ([#921]).
+- An `OpaCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every OPA cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#921]).
+- Update the conditions of the OpaCluster if the reconciliation failed. Before, they kept
+  showing the state of the last successful reconciliation, e.g. `Available=True` or
+  `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
+  as an Event ([#926]).
 
 [#914]: https://github.com/stackabletech/opa-operator/pull/914
+[#921]: https://github.com/stackabletech/opa-operator/pull/921
+[#926]: https://github.com/stackabletech/opa-operator/pull/926
 
 ## [26.7.1] - 2026-12-16
 
