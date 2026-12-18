@@ -1797,7 +1797,7 @@ rec {
         ];
 
       };
-      "core-foundation 0.10.1" = rec {
+      "core-foundation" = rec {
         crateName = "core-foundation";
         version = "0.10.1";
         edition = "2021";
@@ -1824,39 +1824,6 @@ rec {
           "mac_os_10_7_support" = [ "core-foundation-sys/mac_os_10_7_support" ];
           "mac_os_10_8_features" = [ "core-foundation-sys/mac_os_10_8_features" ];
           "with-uuid" = [ "dep:uuid" ];
-        };
-        resolvedDefaultFeatures = [ "default" "link" ];
-      };
-      "core-foundation 0.9.4" = rec {
-        crateName = "core-foundation";
-        version = "0.9.4";
-        edition = "2018";
-        sha256 = "13zvbbj07yk3b61b8fhwfzhy35535a583irf23vlcg59j7h9bqci";
-        libName = "core_foundation";
-        license = "MIT OR Apache-2.0";
-        authors = [
-          "The Servo Project Developers"
-        ];
-        dependencies = [
-          {
-            name = "core-foundation-sys";
-            packageId = "core-foundation-sys";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-          }
-        ];
-        features = {
-          "chrono" = [ "dep:chrono" ];
-          "default" = [ "link" ];
-          "link" = [ "core-foundation-sys/link" ];
-          "mac_os_10_7_support" = [ "core-foundation-sys/mac_os_10_7_support" ];
-          "mac_os_10_8_features" = [ "core-foundation-sys/mac_os_10_8_features" ];
-          "uuid" = [ "dep:uuid" ];
-          "with-chrono" = [ "chrono" ];
-          "with-uuid" = [ "uuid" ];
         };
         resolvedDefaultFeatures = [ "default" "link" ];
       };
@@ -2772,9 +2739,9 @@ rec {
       };
       "ecdsa" = rec {
         crateName = "ecdsa";
-        version = "0.17.0";
+        version = "0.17.1";
         edition = "2024";
-        sha256 = "1q3alixk3kpqlk610ima509gk6lmpbgxha4p6a2p0xjcq97ils60";
+        sha256 = "0lrdhcf4cnf7bjhqvs3pq75gahbnc4mkdxqlqqfbxf5nbs23a5mk";
         license = "Apache-2.0 OR MIT";
         authors = [
           "RustCrypto Developers"
@@ -2834,7 +2801,7 @@ rec {
           "alloc" = [ "elliptic-curve/alloc" "signature/alloc" "spki/alloc" ];
           "default" = [ "digest" ];
           "der" = [ "dep:der" ];
-          "dev" = [ "algorithm" "digest/dev" "elliptic-curve/dev" ];
+          "dev" = [ "algorithm" "der" "digest/dev" "elliptic-curve/dev" ];
           "digest" = [ "dep:digest" "elliptic-curve/digest" "signature/digest" ];
           "getrandom" = [ "elliptic-curve/getrandom" ];
           "pem" = [ "elliptic-curve/pem" "pkcs8" ];
@@ -4490,15 +4457,6 @@ rec {
         ];
 
       };
-      "humantime" = rec {
-        crateName = "humantime";
-        version = "2.4.0";
-        edition = "2021";
-        sha256 = "059w9i1g0gmfg30axhqh10fvqpym4frsz9iggqlm673h0xkx5k8m";
-        license = "MIT OR Apache-2.0";
-        features = {
-        };
-      };
       "hybrid-array" = rec {
         crateName = "hybrid-array";
         version = "0.4.15";
@@ -4542,9 +4500,9 @@ rec {
       };
       "hyper" = rec {
         crateName = "hyper";
-        version = "1.13.0";
+        version = "1.13.1";
         edition = "2021";
-        sha256 = "1wz8fb81xn3b6slcisrjrp46iixs51qmc07yrfzcdx2db3snz712";
+        sha256 = "037b4qjv4j3lqbg7prihc3rilsld4pi9939cf5pq2n9383i06h8b";
         license = "MIT";
         authors = [
           "Sean McArthur <sean@seanmonstar.com>"
@@ -4728,7 +4686,7 @@ rec {
           "webpki-roots" = [ "dep:webpki-roots" ];
           "webpki-tokio" = [ "webpki-roots" ];
         };
-        resolvedDefaultFeatures = [ "http1" "http2" "log" "logging" "ring" "tls12" ];
+        resolvedDefaultFeatures = [ "aws-lc-rs" "http1" "http2" "log" "logging" "tls12" ];
       };
       "hyper-timeout" = rec {
         crateName = "hyper-timeout";
@@ -4847,9 +4805,9 @@ rec {
       };
       "hyper-util" = rec {
         crateName = "hyper-util";
-        version = "0.1.21";
+        version = "0.1.22";
         edition = "2024";
-        sha256 = "1zwbrhqr9js6r7db3zd8bsmm6ys1i0abgkc7lyw2d4jgd2b3vh6x";
+        sha256 = "12i6iqv84axyf8hc57wq5gqz72c42jdbw7n3m9lgn04697q69bwl";
         libName = "hyper_util";
         license = "MIT";
         authors = [
@@ -4902,6 +4860,7 @@ rec {
             name = "libc";
             packageId = "libc";
             optional = true;
+            target = { target, features }: (!((builtins.elem "wasm" target."family") || ("fuchsia" == target."os" or null)));
           }
           {
             name = "percent-encoding";
@@ -4916,7 +4875,13 @@ rec {
             name = "socket2";
             packageId = "socket2";
             optional = true;
+            target = { target, features }: (!((builtins.elem "wasm" target."family") || ("fuchsia" == target."os" or null)));
             features = [ "all" ];
+          }
+          {
+            name = "sync_wrapper";
+            packageId = "sync_wrapper";
+            optional = true;
           }
           {
             name = "system-configuration";
@@ -4929,6 +4894,14 @@ rec {
             packageId = "tokio";
             optional = true;
             usesDefaultFeatures = false;
+          }
+          {
+            name = "tokio";
+            packageId = "tokio";
+            optional = true;
+            usesDefaultFeatures = false;
+            target = { target, features }: (!((builtins.elem "wasm" target."family") || ("fuchsia" == target."os" or null)));
+            features = [ "net" ];
           }
           {
             name = "tower-service";
@@ -4973,8 +4946,8 @@ rec {
         ];
         features = {
           "client" = [ "hyper/client" "dep:tracing" "dep:futures-channel" "dep:tower-service" ];
-          "client-legacy" = [ "client" "tokio/net" "dep:socket2" "tokio/sync" "dep:libc" "dep:futures-util" "dep:httparse" ];
-          "client-pool" = [ "client" "dep:futures-util" "dep:tower-layer" "tokio/sync" ];
+          "client-legacy" = [ "client" "tokio/sync" "dep:futures-util" "dep:httparse" "dep:sync_wrapper" "dep:libc" "dep:socket2" ];
+          "client-pool" = [ "client" "dep:futures-util" "dep:slab" "dep:tower-layer" "tokio/sync" ];
           "client-proxy" = [ "client" "dep:base64" "dep:ipnet" "dep:percent-encoding" ];
           "client-proxy-system" = [ "dep:system-configuration" "dep:windows-registry" ];
           "full" = [ "client" "client-legacy" "client-pool" "client-proxy" "client-proxy-system" "server" "server-auto" "server-graceful" "service" "http1" "http2" "tokio" "tracing" ];
@@ -5367,9 +5340,9 @@ rec {
       };
       "indexmap" = rec {
         crateName = "indexmap";
-        version = "2.14.2";
+        version = "2.15.0";
         edition = "2024";
-        sha256 = "0mf86hbjkkcd82cpq683bblbs0zwa8ndla96ci8p1ji6bl7ijknc";
+        sha256 = "0y2bl7pvzwl5wqr79py3l3w7rmj2lsdy8x8sr4h2pcxdqprxkxvr";
         license = "Apache-2.0 OR MIT";
         dependencies = [
           {
@@ -5396,9 +5369,9 @@ rec {
       };
       "indoc" = rec {
         crateName = "indoc";
-        version = "2.0.8";
+        version = "2.0.9";
         edition = "2021";
-        sha256 = "1lc4agds9bqf3lin6kkz2jgmahaqwrkaq1fkij5fpzvcg68jcyx3";
+        sha256 = "0pdh70s8c2y67888lr10qqwlhcv4684v97sr5w7cs33321yj3rvn";
         procMacro = true;
         license = "MIT OR Apache-2.0";
         authors = [
@@ -6302,9 +6275,9 @@ rec {
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "k8s_version";
         license = "Apache-2.0";
@@ -6436,9 +6409,9 @@ rec {
       };
       "kube" = rec {
         crateName = "kube";
-        version = "5.2.0";
+        version = "5.3.0";
         edition = "2024";
-        sha256 = "0ly8n6gkyry4mn0rkpqnjqn87nw48l45wbmyrwrfz2w70y8ilppr";
+        sha256 = "0zja0rqwyc4ld3dfvv279qh5nxqy9v5p3kksbxx56cdf4zzqm0w0";
         license = "Apache-2.0";
         authors = [
           "clux <sszynrae@gmail.com>"
@@ -6509,13 +6482,13 @@ rec {
           "webpki-roots" = [ "kube-client/webpki-roots" "client" ];
           "ws" = [ "kube-client/ws" "kube-core/ws" ];
         };
-        resolvedDefaultFeatures = [ "admission" "client" "config" "derive" "jsonpatch" "kube-client" "kube-derive" "kube-runtime" "ring" "runtime" "rustls-tls" ];
+        resolvedDefaultFeatures = [ "admission" "aws-lc-rs" "client" "config" "derive" "jsonpatch" "kube-client" "kube-derive" "kube-runtime" "runtime" "rustls-tls" ];
       };
       "kube-client" = rec {
         crateName = "kube-client";
-        version = "5.2.0";
+        version = "5.3.0";
         edition = "2024";
-        sha256 = "0rxs77kwlb2qphpvn6d3alngrdkaq2ajhjc3gri02rf8fxsf2gkh";
+        sha256 = "1dgkpz80l3yy87n869xr109qvyknk300dd3mv9lygqbfz6af417a";
         libName = "kube_client";
         license = "Apache-2.0";
         authors = [
@@ -6749,13 +6722,13 @@ rec {
           "webpki-roots" = [ "hyper-rustls/webpki-roots" ];
           "ws" = [ "client" "tokio-tungstenite" "kube-core/ws" "tokio/macros" ];
         };
-        resolvedDefaultFeatures = [ "__non_core" "base64" "bytes" "client" "config" "either" "futures" "http-body" "http-body-util" "hyper" "hyper-rustls" "hyper-timeout" "hyper-util" "jiff" "jsonpatch" "jsonpath-rust" "pem" "ring" "rustls" "rustls-tls" "serde-saphyr" "tokio" "tokio-util" "tower" "tower-http" "tracing" ];
+        resolvedDefaultFeatures = [ "__non_core" "aws-lc-rs" "base64" "bytes" "client" "config" "either" "futures" "http-body" "http-body-util" "hyper" "hyper-rustls" "hyper-timeout" "hyper-util" "jiff" "jsonpatch" "jsonpath-rust" "pem" "rustls" "rustls-tls" "serde-saphyr" "tokio" "tokio-util" "tower" "tower-http" "tracing" ];
       };
       "kube-core" = rec {
         crateName = "kube-core";
-        version = "5.2.0";
+        version = "5.3.0";
         edition = "2024";
-        sha256 = "1z2gyfz60ks46mrxa679p5g34lmlicb5xi0smh342brvafmaksdm";
+        sha256 = "113vnpwfz2njav4ccrbg2ciavxpc2112iswwkld4f2ksymdfz7i1";
         libName = "kube_core";
         license = "Apache-2.0";
         authors = [
@@ -6792,6 +6765,10 @@ rec {
             name = "k8s-openapi";
             packageId = "k8s-openapi";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "percent-encoding";
+            packageId = "percent-encoding";
           }
           {
             name = "schemars";
@@ -6837,9 +6814,9 @@ rec {
       };
       "kube-derive" = rec {
         crateName = "kube-derive";
-        version = "5.2.0";
+        version = "5.3.0";
         edition = "2024";
-        sha256 = "0vjdgywpxyf758b04swrw9kcw4qf0xgd7sld153acmvppqfrkp6f";
+        sha256 = "1bsk3ar1glrhfarjbhxlmc03y6fh5wlzag10piaf5pbinx8dasby";
         procMacro = true;
         libName = "kube_derive";
         license = "Apache-2.0";
@@ -6887,9 +6864,9 @@ rec {
       };
       "kube-runtime" = rec {
         crateName = "kube-runtime";
-        version = "5.2.0";
+        version = "5.3.0";
         edition = "2024";
-        sha256 = "0dx6z0d71ycyvgj7vj6y50lr81ahi9p9ashy71gbfkk7nkpdjy6a";
+        sha256 = "10xx4grfahdy3wx813agz41j1vy27nxrwp3zdpisd1dw4nxps8l0";
         libName = "kube_runtime";
         license = "Apache-2.0";
         authors = [
@@ -10808,11 +10785,6 @@ rec {
             features = [ "alloc" "race" ];
           }
           {
-            name = "ring";
-            packageId = "ring";
-            optional = true;
-          }
-          {
             name = "rustls-pki-types";
             packageId = "rustls-pki-types";
             rename = "pki-types";
@@ -10857,7 +10829,7 @@ rec {
           "std" = [ "webpki/std" "pki-types/std" "once_cell/std" ];
           "zlib" = [ "dep:zlib-rs" ];
         };
-        resolvedDefaultFeatures = [ "aws-lc-rs" "aws_lc_rs" "default" "log" "logging" "prefer-post-quantum" "ring" "std" "tls12" ];
+        resolvedDefaultFeatures = [ "aws-lc-rs" "aws_lc_rs" "default" "log" "logging" "prefer-post-quantum" "std" "tls12" ];
       };
       "rustls-native-certs" = rec {
         crateName = "rustls-native-certs";
@@ -10924,7 +10896,7 @@ rec {
         dependencies = [
           {
             name = "core-foundation";
-            packageId = "core-foundation 0.10.1";
+            packageId = "core-foundation";
             target = { target, features }: (("apple" == target."vendor" or null));
           }
           {
@@ -11089,7 +11061,7 @@ rec {
           "ring" = [ "dep:ring" ];
           "std" = [ "alloc" "pki-types/std" ];
         };
-        resolvedDefaultFeatures = [ "alloc" "aws-lc-rs" "ring" "std" ];
+        resolvedDefaultFeatures = [ "alloc" "aws-lc-rs" "std" ];
       };
       "rustversion" = rec {
         crateName = "rustversion";
@@ -11391,7 +11363,7 @@ rec {
           }
           {
             name = "core-foundation";
-            packageId = "core-foundation 0.10.1";
+            packageId = "core-foundation";
           }
           {
             name = "core-foundation-sys";
@@ -11475,9 +11447,9 @@ rec {
       };
       "serde" = rec {
         crateName = "serde";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "1fp04fq4a79bpm61xz1zy0pbz4kpc7d771zii1k3inmszq55jj21";
+        sha256 = "1agphjlp1ay4cakcyjnniwpyc3kn3k980d3p1k771rqyc2sahdw4";
         license = "MIT OR Apache-2.0";
         authors = [
           "Erick Tryzelaar <erick.tryzelaar@gmail.com>"
@@ -11606,9 +11578,9 @@ rec {
       };
       "serde_core" = rec {
         crateName = "serde_core";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "0j1ajiha76h3nmd976il9li6975k121xa7jb39ws8n0yqp4s5p37";
+        sha256 = "0a4xgplrx7pi5c4bhr68cgkfw90n9xg6jscnv78kin5hv7sbil8h";
         license = "MIT OR Apache-2.0";
         authors = [
           "Erick Tryzelaar <erick.tryzelaar@gmail.com>"
@@ -11634,9 +11606,9 @@ rec {
       };
       "serde_derive" = rec {
         crateName = "serde_derive";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "0j4k63i7h1bikxwz2c89ig0hrwbnl9mz1czn85xx99x5cc9dg9g7";
+        sha256 = "0pmqrwi79ni485v1cm8pai5qyvg9kcydapahy2qij7rx9akprbmh";
         procMacro = true;
         license = "MIT OR Apache-2.0";
         authors = [
@@ -11700,9 +11672,9 @@ rec {
       };
       "serde_json" = rec {
         crateName = "serde_json";
-        version = "1.0.154";
+        version = "1.0.157";
         edition = "2021";
-        sha256 = "1mjby21g8fxhrsfp73yz8wg6n2f4h23ah0nczds409l53f5wrsg7";
+        sha256 = "1k5rgrb1glikgq6gqn0lb9zgmj6v6gc1wp5px74xyn2bhpbhgg6y";
         license = "MIT OR Apache-2.0";
         dependencies = [
           {
@@ -12397,13 +12369,13 @@ rec {
       };
       "stackable-certs" = rec {
         crateName = "stackable-certs";
-        version = "0.5.1";
+        version = "0.6.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_certs";
         license = "Apache-2.0";
@@ -12431,7 +12403,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "p256";
@@ -12478,7 +12450,7 @@ rec {
             packageId = "tokio-rustls";
             optional = true;
             usesDefaultFeatures = false;
-            features = [ "ring" "logging" "tls12" ];
+            features = [ "aws-lc-rs" "logging" "tls12" ];
           }
           {
             name = "tracing";
@@ -12936,13 +12908,13 @@ rec {
       };
       "stackable-operator" = rec {
         crateName = "stackable-operator";
-        version = "0.123.0";
+        version = "0.124.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_operator";
         license = "Apache-2.0";
@@ -12998,6 +12970,10 @@ rec {
             packageId = "indexmap";
           }
           {
+            name = "indoc";
+            packageId = "indoc";
+          }
+          {
             name = "java-properties";
             packageId = "java-properties";
           }
@@ -13020,7 +12996,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "rand";
@@ -13123,6 +13099,12 @@ rec {
             packageId = "yaml_serde";
           }
         ];
+        devDependencies = [
+          {
+            name = "indoc";
+            packageId = "indoc";
+          }
+        ];
         features = {
           "agent" = [ "dep:stackable-agent" ];
           "certs" = [ "dep:stackable-certs" ];
@@ -13145,9 +13127,9 @@ rec {
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         procMacro = true;
         libName = "stackable_operator_derive";
@@ -13177,13 +13159,13 @@ rec {
       };
       "stackable-shared" = rec {
         crateName = "stackable-shared";
-        version = "0.2.1";
+        version = "0.3.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_shared";
         license = "Apache-2.0";
@@ -13206,7 +13188,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "schemars";
@@ -13259,13 +13241,13 @@ rec {
       };
       "stackable-telemetry" = rec {
         crateName = "stackable-telemetry";
-        version = "0.6.6";
+        version = "0.7.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_telemetry";
         license = "Apache-2.0";
@@ -13291,7 +13273,7 @@ rec {
           {
             name = "opentelemetry";
             packageId = "opentelemetry";
-            features = [ "logs" ];
+            features = [ "logs" "metrics" ];
           }
           {
             name = "opentelemetry-appender-tracing";
@@ -13300,7 +13282,7 @@ rec {
           {
             name = "opentelemetry-otlp";
             packageId = "opentelemetry-otlp";
-            features = [ "grpc-tonic" "gzip-tonic" "logs" ];
+            features = [ "grpc-tonic" "gzip-tonic" "logs" "metrics" ];
           }
           {
             name = "opentelemetry-semantic-conventions";
@@ -13309,7 +13291,7 @@ rec {
           {
             name = "opentelemetry_sdk";
             packageId = "opentelemetry_sdk";
-            features = [ "rt-tokio" "logs" "rt-tokio" ];
+            features = [ "rt-tokio" "logs" "metrics" "rt-tokio" ];
           }
           {
             name = "pin-project";
@@ -13351,8 +13333,18 @@ rec {
             packageId = "tracing-subscriber";
             features = [ "env-filter" "json" "env-filter" ];
           }
+          {
+            name = "uuid";
+            packageId = "uuid";
+            features = [ "v4" ];
+          }
         ];
         devDependencies = [
+          {
+            name = "opentelemetry_sdk";
+            packageId = "opentelemetry_sdk";
+            features = [ "rt-tokio" "metrics" "testing" ];
+          }
           {
             name = "tokio";
             packageId = "tokio";
@@ -13370,13 +13362,13 @@ rec {
       };
       "stackable-versioned" = rec {
         crateName = "stackable-versioned";
-        version = "0.15.0";
+        version = "0.16.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_versioned";
         license = "Apache-2.0";
@@ -13388,7 +13380,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "schemars";
@@ -13417,13 +13409,13 @@ rec {
       };
       "stackable-versioned-macros" = rec {
         crateName = "stackable-versioned-macros";
-        version = "0.15.0";
+        version = "0.16.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         procMacro = true;
         libName = "stackable_versioned_macros";
@@ -13463,7 +13455,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "proc-macro2";
@@ -13482,13 +13474,13 @@ rec {
       };
       "stackable-webhook" = rec {
         crateName = "stackable-webhook";
-        version = "0.11.0";
+        version = "0.12.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/stackabletech/operator-rs.git";
-          rev = "6cf3b9c7cb7e218610c78ea81252364032191639";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          url = "https://github.com/stackabletech//operator-rs.git";
+          rev = "58f2288df685cd265b2cbceba29535333ba414f7";
+          sha256 = "1zz2kaf3p61ab31975qa0hnvvcj366p8l9lllmcyqldbgpil70p4";
         };
         libName = "stackable_webhook";
         license = "Apache-2.0";
@@ -13514,10 +13506,6 @@ rec {
             packageId = "futures-util";
           }
           {
-            name = "humantime";
-            packageId = "humantime";
-          }
-          {
             name = "hyper";
             packageId = "hyper";
             features = [ "full" ];
@@ -13536,7 +13524,7 @@ rec {
             name = "kube";
             packageId = "kube";
             usesDefaultFeatures = false;
-            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "ring" ];
+            features = [ "client" "jsonpatch" "runtime" "derive" "admission" "rustls-tls" "aws-lc-rs" ];
           }
           {
             name = "opentelemetry";
@@ -13585,7 +13573,7 @@ rec {
             name = "tokio-rustls";
             packageId = "tokio-rustls";
             usesDefaultFeatures = false;
-            features = [ "ring" "logging" "tls12" ];
+            features = [ "aws-lc-rs" "logging" "tls12" ];
           }
           {
             name = "tower";
@@ -13911,9 +13899,9 @@ rec {
       };
       "system-configuration" = rec {
         crateName = "system-configuration";
-        version = "0.7.0";
+        version = "0.8.0";
         edition = "2021";
-        sha256 = "12rwilylzc625qnxl30h5kf8wj5ka61zjrwpmb034cd0mc6ksgx1";
+        sha256 = "1yi80d63xr58482cyv9sm1x4cr8hfa2sj3va18q1gr59ggmkc4sh";
         libName = "system_configuration";
         license = "MIT OR Apache-2.0";
         authors = [
@@ -13926,7 +13914,7 @@ rec {
           }
           {
             name = "core-foundation";
-            packageId = "core-foundation 0.9.4";
+            packageId = "core-foundation";
           }
           {
             name = "system-configuration-sys";
@@ -14366,9 +14354,9 @@ rec {
       };
       "tokio" = rec {
         crateName = "tokio";
-        version = "1.54.1";
+        version = "1.54.2";
         edition = "2021";
-        sha256 = "18wn0c3yvy6ld8yis0fw6rqkc4rwnmv5mav4fan6zljqa8jx6bxm";
+        sha256 = "04kksrh2zimyd0177vb379h8v26aqd35y5jiv62mvhl69qyjsw7p";
         license = "MIT";
         authors = [
           "Tokio Contributors <team@tokio.rs>"
@@ -14582,7 +14570,7 @@ rec {
           "tls12" = [ "rustls/tls12" ];
           "zlib" = [ "rustls/zlib" ];
         };
-        resolvedDefaultFeatures = [ "logging" "ring" "tls12" ];
+        resolvedDefaultFeatures = [ "aws-lc-rs" "aws_lc_rs" "logging" "tls12" ];
       };
       "tokio-stream" = rec {
         crateName = "tokio-stream";
@@ -15352,9 +15340,9 @@ rec {
       };
       "tracing" = rec {
         crateName = "tracing";
-        version = "0.1.44";
+        version = "0.1.45";
         edition = "2018";
-        sha256 = "006ilqkg1lmfdh3xhg3z762izfwmxcvz0w7m4qx2qajbz9i1drv3";
+        sha256 = "0xqysxc81vwqnfxmvj0bvdhn8qcbnjyfzvv78hnspc9j731w8qcj";
         license = "MIT";
         authors = [
           "Eliza Weisman <eliza@buoyant.io>"
@@ -15400,9 +15388,9 @@ rec {
       };
       "tracing-appender" = rec {
         crateName = "tracing-appender";
-        version = "0.2.5";
+        version = "0.2.6";
         edition = "2018";
-        sha256 = "0g4a6q5s3wafid5lqw1ljzvh1nhk3a4zmb627fxv96dr7qcqc1h5";
+        sha256 = "0m556xvm70hysr9zb3vjcbssmp56z8z6fxxhcsy0rdxbfl3zxqsn";
         libName = "tracing_appender";
         license = "MIT";
         authors = [
@@ -15441,9 +15429,9 @@ rec {
       };
       "tracing-attributes" = rec {
         crateName = "tracing-attributes";
-        version = "0.1.31";
+        version = "0.1.32";
         edition = "2018";
-        sha256 = "1np8d77shfvz0n7camx2bsf1qw0zg331lra0hxb4cdwnxjjwz43l";
+        sha256 = "0r7gkx80bwbc55hmmwxcz4wgj3s9ml22pbl4fp3rl563ngniigx1";
         procMacro = true;
         libName = "tracing_attributes";
         license = "MIT";
@@ -15463,7 +15451,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.119";
+            packageId = "syn 3.0.10";
             usesDefaultFeatures = false;
             features = [ "full" "parsing" "printing" "visit-mut" "clone-impls" "extra-traits" "proc-macro" ];
           }
@@ -15644,9 +15632,9 @@ rec {
       };
       "tracing-subscriber" = rec {
         crateName = "tracing-subscriber";
-        version = "0.3.23";
+        version = "0.3.24";
         edition = "2018";
-        sha256 = "06fkr0qhggvrs861d7f74pn3i3a10h5jsp4n70jj9ys5b675fzyb";
+        sha256 = "04y2g18l15vvrfjcr6rahrcdx5nbh3npr46hl01yyrzwydpav64y";
         libName = "tracing_subscriber";
         license = "MIT";
         authors = [
@@ -18762,9 +18750,9 @@ rec {
       };
       "x509-cert" = rec {
         crateName = "x509-cert";
-        version = "0.3.1";
+        version = "0.3.2";
         edition = "2024";
-        sha256 = "05w416dffr7wv2006x2wp1dxf1biqasnjp9z0ry5r552hpb8mxg9";
+        sha256 = "0kbhj85wgi74i1hykq429b16p4sa3pzyprxsyj2sh09w4sdlaxgl";
         libName = "x509_cert";
         license = "Apache-2.0 OR MIT";
         authors = [

@@ -27,9 +27,10 @@ use stackable_operator::{
 use strum::{EnumDiscriminants, IntoStaticStr};
 
 use crate::controller::{
+    Applied, KubernetesResources,
     apply::{self, Applier},
     build,
-    update_status::{self, update_status},
+    update_status::{self, update_status, update_status_after_error},
     validate,
 };
 
@@ -93,35 +94,50 @@ pub async fn reconcile_opa(
         return Ok(Action::await_change());
     }
 
-    let opa = opa
-        .0
-        .as_ref()
-        .map_err(error_boundary::InvalidObject::clone)
-        .context(InvalidOpaClusterSnafu)?;
-
     let client = &ctx.client;
 
-    let validated_cluster =
-        validate::validate(opa, &ctx.operator_environment).context(ValidateClusterSnafu)?;
+    // The steps which can fail are run in a block, so that `?` leaves only the block and the
+    // status is still updated afterwards.
+    let result: Result<(&v1alpha2::OpaCluster, KubernetesResources<Applied>)> = async {
+        let opa = opa
+            .0
+            .as_ref()
+            .map_err(error_boundary::InvalidObject::clone)
+            .context(InvalidOpaClusterSnafu)?;
 
-    let resources = build::build(
-        &validated_cluster,
-        &ctx.opa_bundle_builder_image,
-        &ctx.user_info_fetcher_image,
-        &ctx.resource_info_fetcher_image,
-        &ctx.cluster_info,
-    )
-    .context(BuildResourcesSnafu)?;
+        let validated_cluster =
+            validate::validate(opa, &ctx.operator_environment).context(ValidateClusterSnafu)?;
 
-    let applied = Applier::new(
-        client,
-        &validated_cluster,
-        ClusterResourceApplyStrategy::from(&opa.spec.cluster_operation),
-        &opa.spec.object_overrides,
-    )
-    .apply(resources)
-    .await
-    .context(ApplyResourcesSnafu)?;
+        let resources = build::build(
+            &validated_cluster,
+            &ctx.opa_bundle_builder_image,
+            &ctx.user_info_fetcher_image,
+            &ctx.resource_info_fetcher_image,
+            &ctx.cluster_info,
+        )
+        .context(BuildResourcesSnafu)?;
+
+        let applied = Applier::new(
+            client,
+            &validated_cluster,
+            ClusterResourceApplyStrategy::from(&opa.spec.cluster_operation),
+            &opa.spec.object_overrides,
+        )
+        .apply(resources)
+        .await
+        .context(ApplyResourcesSnafu)?;
+
+        Ok((opa, applied))
+    }
+    .await;
+
+    let (opa, applied) = match result {
+        Ok(reconciled) => reconciled,
+        Err(error) => {
+            update_status_after_error(client, &opa).await;
+            return Err(error);
+        }
+    };
 
     update_status(client, opa, &applied)
         .await
