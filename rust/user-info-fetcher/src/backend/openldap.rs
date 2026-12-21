@@ -5,17 +5,18 @@ use std::{
 
 use hyper::StatusCode;
 use info_fetcher_commons::utils::{self, credentials::FileCredential, secret::Secret};
-use ldap3::{LdapConnAsync, LdapConnSettings, LdapError, Scope, SearchEntry, ldap_escape};
+use ldap3::{LdapConnAsync, LdapError, Scope, SearchEntry, ldap_escape};
 use snafu::{OptionExt, ResultExt, Snafu};
 use stackable_opa_operator::crd::user_info_fetcher::v1alpha2;
 use stackable_operator::crd::authentication::ldap;
 
+use super::ldap_tls;
 use crate::{ErrorRenderUserInfoRequest, UserInfo, UserInfoRequest, http_error};
 
 #[derive(Snafu, Debug)]
 pub enum Error {
     #[snafu(display("failed to configure TLS"))]
-    ConfigureTls { source: utils::tls::Error },
+    ConfigureTls { source: ldap_tls::Error },
 
     #[snafu(display("failed to connect to LDAP"))]
     ConnectLdap { source: LdapError },
@@ -126,15 +127,12 @@ impl ResolvedOpenLdapBackend {
             .endpoint_url()
             .context(ParseLdapEndpointUrlSnafu)?;
 
-        let ldap_tls = utils::tls::configure_native_tls(&ldap_provider.tls)
+        let ldap_settings = ldap_tls::ldap_conn_settings(&ldap_provider.tls)
             .await
             .context(ConfigureTlsSnafu)?;
-        let (ldap_conn, mut ldap) = LdapConnAsync::with_settings(
-            LdapConnSettings::new().set_connector(ldap_tls),
-            ldap_url.as_str(),
-        )
-        .await
-        .context(ConnectLdapSnafu)?;
+        let (ldap_conn, mut ldap) = LdapConnAsync::with_settings(ldap_settings, ldap_url.as_str())
+            .await
+            .context(ConnectLdapSnafu)?;
         ldap3::drive!(ldap_conn);
 
         ldap.simple_bind(&self.bind_user, bind_password.expose())
