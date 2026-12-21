@@ -32,15 +32,8 @@ ldap3 = { version = "0.12", default-features = false, features = ["gssapi", "tls
 md5 = "0.8"
 moka = { version = "0.12", default-features = false, features = ["future"] }
 pin-project = "1.2"
-# `default-features = false` drops reqwest 0.13's `default-tls = ["rustls"]`; we select
-# `native-tls` (OpenSSL) instead. The rustls platform verifier eagerly errors ("No CA
-# certificates were loaded from the system") when the container has no system CA bundle;
-# OpenSSL loads certs lazily instead.
-# charset/http2/system-proxy are reqwest 0.13 defaults re-added here.
-# TODO(@maltesander): We should remove these and "native-tls" and add ca-certificates to the docker images?
-# Note(@sbernauer): Agreed, we should switch to aws-lc-rs.
-# The "container has no system CA bundle" case might be the crate2nix-based image used in Tilt.
-reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "native-tls", "charset", "http2", "system-proxy"] }
+# The default TLS backend is rustls with aws-lc-rs
+reqwest = { version = "0.13", features = ["json", "form", "query"] }
 rstest = "0.29"
 rustls = "0.23"
 rustls-pki-types = "1.16"

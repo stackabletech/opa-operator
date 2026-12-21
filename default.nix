@@ -155,6 +155,8 @@ rec {
     contents = [
       # Kerberos 5 must be installed globally to load plugins correctly
       pkgsTarget.krb5
+      # rustls loads the system trust store when an HTTP client is built, and fails if it is empty
+      pkgsTarget.cacert
       # Make the whole cargo workspace available on $PATH
       build
     ] ++ lib.optional includeShell [

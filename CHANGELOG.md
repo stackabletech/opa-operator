@@ -13,13 +13,14 @@ All notable changes to this project will be documented in this file.
 - Bump `stackable-operator` to 0.124.0 ([#921]).
 - All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
   capabilities, so product Pods meet the `restricted` Pod Security Standard ([#921]).
-- BREAKING: The user-info-fetcher Active Directory and OpenLDAP backends connect to LDAP with rustls
-  (aws-lc-rs) instead of OpenSSL ([#921]).
-  Certificate checks are stricter: the LDAP server certificate must have a matching Subject
-  Alternative Name (the Common Name is not used), and SHA-1 signatures are rejected.
-  The LDAP server must support TLS 1.3, or TLS 1.2 with an ECDHE cipher suite using AES-GCM or
+- BREAKING: The user-info-fetcher and resource-info-fetcher use rustls (aws-lc-rs) instead of
+  OpenSSL for all TLS connections: LDAP (Active Directory, OpenLDAP) and HTTP (Keycloak, Entra,
+  XFSC AAS, DataHub) ([#921]).
+  Certificate checks are stricter: the server certificate must have a matching Subject Alternative
+  Name (the Common Name is not used), and SHA-1 signatures are rejected.
+  The server must support TLS 1.3, or TLS 1.2 with an ECDHE cipher suite using AES-GCM or
   ChaCha20-Poly1305.
-  This excludes Windows Server 2012 R2 with RSA certificates.
+  For Active Directory, this excludes Windows Server 2012 R2 with RSA certificates.
 
 ### Fixed
 
