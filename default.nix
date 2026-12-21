@@ -46,6 +46,12 @@
       defaultCrateOverrides = pkgs.defaultCrateOverrides // {
         # Attributes applied here apply to a single crate
 
+        # Replaces the nixpkgs override, which links aws-lc-sys against the system aws-lc
+        # (AWS_LC_SYS_USE_SYSTEM). That libcrypto is not symbol-prefixed, so it clashes with OpenSSL's
+        # libcrypto when a binary links both aws-lc-sys and OpenSSL (e.g. via the openssl crate).
+        # We build the bundled, symbol-prefixed aws-lc instead. This is only needed when both are
+        # linked; for operators without OpenSSL it just costs some extra build time.
+        aws-lc-sys = attrs: { };
         prost-build = attrs: {
           buildInputs = [ pkgs.protobuf ];
         };
