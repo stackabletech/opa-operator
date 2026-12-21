@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#914]).
+
 ### Changed
 
 - Bump `stackable-operator` to 0.123.0 ([#921]).
@@ -21,7 +25,27 @@ All notable changes to this project will be documented in this file.
   stopped the reconciliation of every OPA cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#921]).
 
+[#914]: https://github.com/stackabletech/opa-operator/pull/914
 [#921]: https://github.com/stackabletech/opa-operator/pull/921
+
+## [26.7.1] - 2026-12-16
+
+### Fixed
+
+- The user-info-fetcher Entra backend now encodes the user id and the username as a single URL path
+  segment. An empty, `.` or `..` id or username, or one containing a line break, is rejected with
+  `400` ([#923]).
+  Backport of [#909].
+- The user-info-fetcher Keycloak backend now encodes the user id as a single URL path segment, and
+  sends the username as a query parameter instead of appending it to the URL as text, so that a
+  username can no longer add or override search parameters. An empty, `.` or `..` id, or one
+  containing a line break, is rejected with `400` ([#923]).
+  Backport of [#909].
+- The user-info-fetcher Keycloak backend no longer drops a configured `rootPath` from the URLs it
+  requests, so a Keycloak served below a sub-path, like `/auth`, can now be reached ([#923]).
+  Backport of [#909].
+
+[#923]: https://github.com/stackabletech/opa-operator/pull/923
 
 ## [26.11.0] - 2026-11-20
 
