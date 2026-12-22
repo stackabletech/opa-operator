@@ -14,8 +14,9 @@ pub enum Error {
 }
 
 /// Configures a [`reqwest`] client according to the specified TLS configuration
-// NOTE: MUST be kept in sync with all configure_* functions and with ldap_conn_settings in the
-// user-info-fetcher
+// NOTE: Must behave like ldap_conn_settings in the user-info-fetcher (backend/ldap_tls.rs): each
+// TlsClientDetails case (no verification, SecretClass CA bundle, WebPki) has to map to the same
+// trust behaviour, so that a CRD setting means the same for LDAP and HTTP backends.
 pub async fn configure_reqwest(
     tls: &TlsClientDetails,
     builder: reqwest::ClientBuilder,
