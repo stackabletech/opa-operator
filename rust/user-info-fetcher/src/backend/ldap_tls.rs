@@ -36,7 +36,9 @@ pub enum Error {
 /// its default configuration, which trusts the system trust store. Only a CA bundle from a
 /// SecretClass needs a custom rustls configuration.
 //
-// NOTE: MUST be kept in sync with all configure_* functions in info_fetcher_commons::utils::tls
+// NOTE: Must behave like ldap_conn_settings in the user-info-fetcher (backend/ldap_tls.rs): each
+// TlsClientDetails case (no verification, SecretClass CA bundle, WebPki) has to map to the same
+// trust behaviour, so that a CRD setting means the same for LDAP and HTTP backends.
 pub async fn ldap_conn_settings(tls: &TlsClientDetails) -> Result<LdapConnSettings, Error> {
     let settings = LdapConnSettings::new();
     if tls.uses_tls() && !tls.uses_tls_verification() {
