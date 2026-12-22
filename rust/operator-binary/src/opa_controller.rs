@@ -168,12 +168,6 @@ mod tests {
     /// API, and because the spec is invalid, before the [`DeserializeGuard`] is unwrapped.
     #[test]
     fn reconcile_exits_early_for_deleted_cluster() {
-        // Building the kube client initialises rustls. kube enables its `ring` backend,
-        // but the direct `rustls` dependency also enables the default `aws-lc-rs`
-        // backend - with two candidates rustls refuses to auto-select one and panics.
-        // Install one explicitly, exactly as main() does.
-        let _ = rustls::crypto::ring::default_provider().install_default();
-
         let opa = yaml_serde::from_str(
             r#"
 apiVersion: opa.stackable.tech/v1alpha2

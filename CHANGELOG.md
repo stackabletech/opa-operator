@@ -8,7 +8,35 @@ All notable changes to this project will be documented in this file.
 
 - Add the `config.containerdebug` field to roles and role groups ([#914]).
 
+### Changed
+
+- Bump `stackable-operator` to 0.124.0 ([#921]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#921]).
+- BREAKING: The user-info-fetcher and resource-info-fetcher use rustls (aws-lc-rs) instead of
+  OpenSSL for all TLS connections: LDAP (Active Directory, OpenLDAP) and HTTP (Keycloak, Entra,
+  XFSC AAS, DataHub) ([#921]).
+  Certificate checks are stricter: the server certificate must have a matching Subject Alternative
+  Name (the Common Name is not used), and SHA-1 signatures are rejected.
+  The server must support TLS 1.3, or TLS 1.2 with an ECDHE cipher suite using AES-GCM or
+  ChaCha20-Poly1305.
+  For Active Directory, this excludes Windows Server 2012 R2 with RSA certificates.
+
+### Fixed
+
+- Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
+  the operator into an endless reconciliation loop ([#921]).
+- The OPA and bundle-builder containers now report the exit status of their process. Previously the
+  status was discarded and the containers always exited `0`, so a crashed OPA was reported to
+  Kubernetes as a clean exit ([#921]).
+- An `OpaCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every OPA cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#921]).
+
 [#914]: https://github.com/stackabletech/opa-operator/pull/914
+[#921]: https://github.com/stackabletech/opa-operator/pull/921
 
 ## [26.7.1] - 2026-12-16
 
