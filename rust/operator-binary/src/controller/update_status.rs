@@ -7,7 +7,7 @@ use stackable_operator::{
     k8s_openapi::api::apps::v1::{DaemonSet, Deployment},
     kube::core::DeserializeGuard,
     status::condition::{
-        ConditionBuilder, compute_conditions, daemonset::DaemonSetConditionBuilder,
+        compute_conditions, daemonset::DaemonSetConditionBuilder,
         deployment::DeploymentConditionBuilder, operations::ClusterOperationsConditionBuilder,
     },
     v2::cluster_status,
@@ -35,8 +35,8 @@ type Result<T, E = Error> = std::result::Result<T, E>;
 /// failed.
 ///
 /// All other status fields are not part of the patch and keep their values. There are no applied
-/// resources, so the deployed DaemonSets and Deployments are listed instead. If neither can be
-/// listed or none are deployed, the `Available` condition keeps its value.
+/// resources, so the deployed DaemonSets and Deployments are listed instead. If they cannot be
+/// listed, the availability is unknown. If none are deployed, the cluster is not available.
 ///
 /// `observedGeneration` is not changed, so that a value lower than `metadata.generation` shows
 /// that the current spec is not applied.
@@ -49,7 +49,6 @@ pub async fn update_status_after_error(
     client: &Client,
     opa: &DeserializeGuard<v1alpha2::OpaCluster>,
 ) {
-    // Workloads which could not be listed are treated like workloads which are not deployed.
     let daemon_sets = cluster_status::list_deployed_workloads::<DaemonSet>(
         client,
         &PRODUCT_NAME,
@@ -57,8 +56,7 @@ pub async fn update_status_after_error(
         &CONTROLLER_NAME,
         opa,
     )
-    .await
-    .unwrap_or_default();
+    .await;
     let deployments = cluster_status::list_deployed_workloads::<Deployment>(
         client,
         &PRODUCT_NAME,
@@ -66,35 +64,18 @@ pub async fn update_status_after_error(
         &CONTROLLER_NAME,
         opa,
     )
-    .await
-    .unwrap_or_default();
-
-    let mut ds_cond_builder = DaemonSetConditionBuilder::default();
-    for daemon_set in &daemon_sets {
-        ds_cond_builder.add(daemon_set.clone());
-    }
-
-    let mut deployment_cond_builder = DeploymentConditionBuilder::default();
-    for deployment in &deployments {
-        deployment_cond_builder.add(deployment.clone());
-    }
+    .await;
 
     // The workload kind is configured per role, so usually only one of the two workload lists is
     // filled. Both are filled if the reconciliation failed while the workload kind was switched.
-    // Only builders with resources to judge are passed on.
-    let mut workload_condition_builders: Vec<&(dyn ConditionBuilder + Sync)> = Vec::new();
-    if !daemon_sets.is_empty() {
-        workload_condition_builders.push(&ds_cond_builder);
-    }
-    if !deployments.is_empty() {
-        workload_condition_builders.push(&deployment_cond_builder);
-    }
+    let ds_cond_builder = DaemonSetConditionBuilder::from_daemon_sets(daemon_sets);
+    let deployment_cond_builder = DeploymentConditionBuilder::from_deployments(deployments);
 
     cluster_status::update_status_after_error(
         client,
         &opa.0,
         |opa| &opa.spec.cluster_operation,
-        &workload_condition_builders,
+        &[&ds_cond_builder, &deployment_cond_builder],
     )
     .await;
 }
@@ -126,29 +107,14 @@ fn build_status(
     daemon_sets: &[DaemonSet],
     deployments: &[Deployment],
 ) -> OpaClusterStatus {
-    let mut ds_cond_builder = DaemonSetConditionBuilder::default();
-    for daemon_set in daemon_sets {
-        ds_cond_builder.add(daemon_set.clone());
-    }
-
-    let mut deployment_cond_builder = DeploymentConditionBuilder::default();
-    for deployment in deployments {
-        deployment_cond_builder.add(deployment.clone());
-    }
+    // The workload kind is configured per role, so only one of the two workload lists is filled.
+    // The builder of the other one builds no condition.
+    let ds_cond_builder = DaemonSetConditionBuilder::from_daemon_sets(Some(daemon_sets.to_vec()));
+    let deployment_cond_builder =
+        DeploymentConditionBuilder::from_deployments(Some(deployments.to_vec()));
 
     let cluster_operation_cond_builder =
         ClusterOperationsConditionBuilder::new(&opa.spec.cluster_operation);
-
-    // The workload kind is configured per role, so only one of the two workload lists is filled.
-    // Only builders with resources to judge are passed on.
-    let mut condition_builders: Vec<&dyn ConditionBuilder> = Vec::new();
-    if !daemon_sets.is_empty() {
-        condition_builders.push(&ds_cond_builder);
-    }
-    if !deployments.is_empty() {
-        condition_builders.push(&deployment_cond_builder);
-    }
-    condition_builders.push(&cluster_operation_cond_builder);
 
     // A paused reconciliation succeeds without applying the spec, so the operator version which
     // applied it keeps its value.
@@ -161,7 +127,14 @@ fn build_status(
     };
 
     OpaClusterStatus {
-        conditions: compute_conditions(opa, &condition_builders),
+        conditions: compute_conditions(
+            opa,
+            &[
+                &ds_cond_builder,
+                &deployment_cond_builder,
+                &cluster_operation_cond_builder,
+            ],
+        ),
         observed_generation: opa.metadata.generation,
         reconciled_by_operator_version,
     }
