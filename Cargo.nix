@@ -5522,6 +5522,7 @@ rec {
           "default" = [ "use_std" ];
           "use_std" = [ "use_alloc" "either/use_std" ];
         };
+        resolvedDefaultFeatures = [ "default" "use_alloc" "use_std" ];
       };
       "itertools 0.15.0" = rec {
         crateName = "itertools";
@@ -9538,7 +9539,7 @@ rec {
           }
           {
             name = "itertools";
-            packageId = "itertools 0.15.0";
+            packageId = "itertools 0.13.0";
           }
           {
             name = "proc-macro2";
