@@ -8,19 +8,19 @@ use std::{
 
 use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 use hyper::StatusCode;
-use info_fetcher_commons::utils;
 use krb5::KrbContext;
-use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError, Scope, SearchEntry, ldap_escape};
+use ldap3::{Ldap, LdapConnAsync, LdapError, Scope, SearchEntry, ldap_escape};
 use snafu::{OptionExt, ResultExt, Snafu};
 use stackable_operator::commons::tls_verification::TlsClientDetails;
 use uuid::Uuid;
 
+use super::ldap_tls;
 use crate::{ErrorRenderUserInfoRequest, UserInfo, UserInfoRequest, http_error};
 
 #[derive(Snafu, Debug)]
 pub enum Error {
     #[snafu(display("failed to configure TLS"))]
-    ConfigureTls { source: utils::tls::Error },
+    ConfigureTls { source: ldap_tls::Error },
 
     #[snafu(display("failed to connect to LDAP"))]
     ConnectLdap { source: LdapError },
@@ -119,11 +119,11 @@ pub(crate) async fn get_user_info(
     custom_attribute_mappings: &BTreeMap<String, String>,
     additional_group_attribute_filters: &BTreeMap<String, String>,
 ) -> Result<UserInfo, Error> {
-    let ldap_tls = utils::tls::configure_native_tls(tls)
+    let ldap_settings = ldap_tls::ldap_conn_settings(tls)
         .await
         .context(ConfigureTlsSnafu)?;
     let (ldap_conn, mut ldap) = LdapConnAsync::with_settings(
-        LdapConnSettings::new().set_connector(ldap_tls),
+        ldap_settings,
         &format!(
             "{protocol}://{ldap_server}",
             protocol = if tls.uses_tls() { "ldaps" } else { "ldap" }

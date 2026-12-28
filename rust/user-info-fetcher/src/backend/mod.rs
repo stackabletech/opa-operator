@@ -1,6 +1,7 @@
 pub mod active_directory;
 pub mod entra;
 pub mod keycloak;
+mod ldap_tls;
 pub mod openldap;
 pub mod xfsc_aas;
 
