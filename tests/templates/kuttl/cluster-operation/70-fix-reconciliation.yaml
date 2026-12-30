@@ -1,0 +1,15 @@
+---
+# A merge patch with a null value removes the invalid role group again.
+apiVersion: kuttl.dev/v1beta1
+kind: TestStep
+metadata:
+  name: fix-reconciliation
+commands:
+  - script: |
+      kubectl -n "$NAMESPACE" patch opaclusters.opa.stackable.tech test-opa --type=merge --patch '
+        {
+          "spec": {
+            "clusterOperation": {"stopped": false, "reconciliationPaused": false},
+            "servers": {"roleGroups": {"Invalid_Name": null}}
+          }
+        }'
